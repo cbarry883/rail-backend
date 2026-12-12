@@ -21,7 +21,6 @@ COPY . .
 
 ENV PORT=4000
 ENV RAIL_DATA_DIR=/data
-VOLUME ["/data"]
 EXPOSE 4000
 
 CMD ["node", "src/server.js"]

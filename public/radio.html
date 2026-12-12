@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rail Radio — live</title>
+<script src="./hls.min.js"></script>
+<style>
+  :root{--bg:#FAFAF7;--bg2:#F0EFEA;--ink:#1C1A17;--ink2:#55524C;--rule:#D9D6CE;--card:#FFF;--blue:#1E63B8;--gold:#F2C94C}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Archivo",Arial,sans-serif}
+  .wrap{max-width:720px;margin:0 auto;padding:0 18px 160px}
+  .top{display:flex;align-items:center;gap:10px;height:64px;border-bottom:1px solid var(--rule)}
+  .top b{font-weight:800;font-size:1.25rem;letter-spacing:-.01em}
+  .live{margin-left:auto;font-size:.72rem;font-weight:800;color:#fff;background:#C0392B;border-radius:999px;padding:3px 9px}
+  .live.ok{background:#2F7D32}
+  .show{display:flex;gap:16px;padding:22px 0 10px}
+  .cover{width:116px;height:116px;border-radius:18px;flex:none;background:linear-gradient(135deg,#1E63B8,#0B8A8F);display:grid;place-items:center;color:#fff;font-weight:800;text-align:center;font-size:.9rem;padding:10px}
+  .show h1{margin:0;font-size:1.5rem;font-weight:800}.show p{color:var(--ink2);margin:8px 0 0;font-size:.95rem}
+  .eyebrow{font-size:.72rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--blue)}
+  .ep{display:flex;align-items:center;gap:14px;padding:14px 0;border-top:1px solid var(--rule);cursor:pointer}
+  .ep:hover{background:var(--bg2)}
+  .play{width:46px;height:46px;border-radius:50%;flex:none;border:2px solid var(--ink);background:#fff;display:grid;place-items:center;font-size:1rem}
+  .ep.playing .play{background:var(--ink);color:#fff}
+  .ep .m{flex:1;min-width:0}.ep .m b{display:block;font-weight:800;font-size:1rem}.ep .m span{font-size:.84rem;color:var(--ink2)}
+  .ep .d{font-size:.8rem;color:var(--ink2);white-space:nowrap}
+  .bar{position:fixed;left:0;right:0;bottom:0;background:var(--ink);color:#fff;padding:14px 18px;transform:translateY(120%);transition:.25s}
+  .bar.up{transform:none}.bar .inner{max-width:720px;margin:0 auto;display:flex;align-items:center;gap:14px}
+  .bar .nbtn{width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:var(--ink);font-size:1.1rem;cursor:pointer;flex:none}
+  .bar .t{flex:1;min-width:0}.bar .t b{display:block;font-size:.95rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bar .t span{font-size:.8rem;color:#C9C6BE}
+  .seek{appearance:none;width:100%;height:4px;border-radius:2px;background:#4A4742;margin-top:8px}
+  .seek::-webkit-slider-thumb{appearance:none;width:13px;height:13px;border-radius:50%;background:var(--gold)}
+  .time{font-size:.74rem;color:#C9C6BE;white-space:nowrap}
+  .note{font-size:.78rem;color:#8A8578;margin-top:18px}
+  .err{color:#C0392B;font-weight:700;padding:20px 0}
+</style></head>
+<body>
+<div class="wrap">
+  <div class="top"><b>Rail Radio</b><span class="live" id="live">connecting…</span></div>
+  <div id="content"><div class="err" id="err" style="display:none"></div></div>
+  <p class="note">Live from the Rail Media backend — each episode streams its MP3 enclosure (the same file the RSS feed serves; Safari also gets adaptive HLS), transcoded by ffmpeg. Sample audio.</p>
+</div>
+
+<div class="bar" id="bar"><div class="inner">
+  <button class="nbtn" id="toggle">▶</button>
+  <div class="t"><b id="npTitle">—</b><span id="npShow"></span>
+    <input class="seek" id="seek" type="range" min="0" max="100" value="0" step="0.1"></div>
+  <span class="time" id="time">0:00</span>
+</div></div>
+
+<audio id="audio" crossorigin="anonymous"></audio>
+<script>
+const API = location.origin;
+const el = (id)=>document.getElementById(id);
+const audio = el("audio"); let hls=null, cur=null;
+const fmt=(s)=>{s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+
+async function load(){
+  try{
+    const h = await fetch(API+"/healthz").then(r=>r.json());
+    el("live").textContent="live"; el("live").classList.add("ok");
+    const shows = await fetch(API+"/v1/shows").then(r=>r.json());
+    if(!shows.length){ el("content").innerHTML='<div class="err">No shows yet. Run <code>node seed.mjs</code>.</div>'; return; }
+    const show = await fetch(API+"/v1/shows/"+shows[0].id).then(r=>r.json());
+    const pub = show.episodes.filter(e=>e.status==="published");
+    el("content").innerHTML = `
+      <div class="show"><div class="cover">${show.title}</div>
+        <div><div class="eyebrow">Blue line · podcast</div><h1>${show.title}</h1><p>${show.description||""}</p></div></div>
+      <div id="eps"></div>`;
+    const eps = el("eps");
+    for(const e of pub){
+      const row=document.createElement("div"); row.className="ep"; row.dataset.id=e.id;
+      row.innerHTML=`<div class="play">▶</div><div class="m"><b>${e.title}</b><span>Episode ${e.episode_no||""}</span></div><div class="d">${fmt(e.duration_s)}</div>`;
+      row.onclick=()=>playEpisode(e.id,row); eps.appendChild(row);
+    }
+  }catch(err){ el("live").textContent="offline"; el("content").innerHTML='<div class="err">Backend not reachable at '+API+'. Start it with <code>npm start</code>.</div>'; }
+}
+
+async function playEpisode(id,row){
+  const ep = await fetch(API+"/v1/episodes/"+id).then(r=>r.json());
+  document.querySelectorAll(".ep").forEach(x=>x.classList.remove("playing"));
+  row.classList.add("playing");
+  el("npTitle").textContent=ep.title; el("npShow").textContent="The Validation Line";
+  el("bar").classList.add("up");
+  cur=ep;
+  // Podcasts stream the MP3 enclosure (what every podcast app + the RSS feed use,
+  // and what plays natively everywhere). Adaptive HLS from the same backend is
+  // used for the video feed. The HLS stream_url is also available at ep.stream_url.
+  audio.src = API + new URL(ep.mp3_url).pathname + new URL(ep.mp3_url).search;
+  audio.play().then(()=>{el("toggle").textContent="⏸";})
+    .catch(()=>{ /* autoplay may require a gesture; the click counts */ });
+  // analytics: start
+  fetch(API+"/v1/events",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({episode_id:id,listener_id:"web-demo",event:"start",position_s:0})});
+}
+
+el("toggle").onclick=()=>{ if(audio.paused){audio.play();el("toggle").textContent="⏸";} else {audio.pause();el("toggle").textContent="▶";} };
+audio.addEventListener("timeupdate",()=>{ if(audio.duration){ el("seek").value=(audio.currentTime/audio.duration)*100; el("time").textContent=fmt(audio.currentTime)+" / "+fmt(audio.duration);} });
+el("seek").oninput=(e)=>{ if(audio.duration) audio.currentTime=(e.target.value/100)*audio.duration; };
+audio.addEventListener("ended",()=>{ if(cur) fetch(API+"/v1/events",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({episode_id:cur.id,listener_id:"web-demo",event:"complete",position_s:audio.duration})}); el("toggle").textContent="▶"; });
+load();
+</script>
+</body></html>

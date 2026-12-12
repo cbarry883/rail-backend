@@ -1,0 +1,21 @@
+{
+  "name": "rail-media-backend",
+  "version": "0.1.0",
+  "description": "Rail Media — backend for hosting Rail Radio (on-demand audio/podcasts) and Rail Feed (short-form avatar video).",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node test/e2e.mjs",
+    "demo": "node scripts/demo.mjs",
+    "seed": "node seed.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "express": "^5.3.0",
+    "hls.js": "^1.7.5"
+  },
+  "private": true
+}

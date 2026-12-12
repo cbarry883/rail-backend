@@ -1,0 +1,25 @@
+# Rail Media — pilot deployment. One command: `docker compose up --build`.
+# Serves the API + the wired UIs on :4000, with a persistent volume for the catalog
+# (SQLite) and the media objects. Good for a single-node pilot. For scale, move the
+# catalog to Postgres and objects to S3+CDN (see DEPLOY.md) — the code already has the
+# Postgres schema (schema.sql) and the S3 adapter (src/storage.s3.js).
+services:
+  rail-media:
+    build: .
+    ports:
+      - "4000:4000"
+    environment:
+      PORT: "4000"
+      RAIL_DATA_DIR: /data
+      RAIL_BASE_URL: ${RAIL_BASE_URL:-http://localhost:4000}
+      RAIL_UPLOAD_SECRET: ${RAIL_UPLOAD_SECRET:-change-me-in-prod}
+      # Scale (uncomment + set to use S3 for objects):
+      # RAIL_STORAGE: s3
+      # RAIL_S3_BUCKET: your-bucket
+      # AWS_REGION: us-east-1
+    volumes:
+      - rail-data:/data
+    restart: unless-stopped
+
+volumes:
+  rail-data:
